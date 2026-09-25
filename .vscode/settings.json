@@ -5,8 +5,8 @@
     // way regardless of host. POSIX joins paths with ':'; Windows joins with ';'.
     "terminal.integrated.env.linux": {
         "PYTHONPATH": "${workspaceFolder}:${workspaceFolder}/tests",
-        "VIRTUAL_ENV": "${workspaceFolder}/.venv-linux",
-        "PATH": "${workspaceFolder}/.venv-linux/bin:${env:PATH}"
+        "VIRTUAL_ENV": "${workspaceFolder}/.venv",
+        "PATH": "${workspaceFolder}/.venv/bin:${env:PATH}"
     },
     "terminal.integrated.env.windows": {
         "PYTHONPATH": "${workspaceFolder};${workspaceFolder}/tests",
