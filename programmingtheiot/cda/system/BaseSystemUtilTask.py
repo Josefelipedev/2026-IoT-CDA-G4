@@ -19,13 +19,15 @@ class BaseSystemUtilTask():
 	"""
 	
 	def __init__(self, name = ConfigConst.NOT_SET, typeID = ConfigConst.DEFAULT_SENSOR_TYPE):
-		pass
+		self.name = name
+		self.typeID = typeID
+		return
 	
 	def getName(self) -> str:
-		pass
+		return self.name
 	
 	def getTypeID(self) -> int:
-		pass
+		return self.typeID
 	
 	def getTelemetryValue(self) -> float:
 		pass
