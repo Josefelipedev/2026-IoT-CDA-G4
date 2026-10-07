@@ -56,6 +56,7 @@ class SystemPerformanceManager(object):
         self.scheduler.add_job(
             self.handleTelemetry,
             'interval',
+             id= self.scheduler.get_job("sys_perf_" + self.scheduler.get_job().__annotations__.get("id")),
             seconds=self.pollRate,
             max_instances=2,
             coalesce=True,
@@ -89,3 +90,12 @@ class SystemPerformanceManager(object):
         logging.info("Stopped SystemPerformanceManager.")
         if self.scheduler.running:
             self.scheduler.shutdown()
+    def setPollRate(self, pollRote:int) :
+        if (pollRote.is_integer  == False  and self.pollRate != 0 ):
+            return
+        
+         pollRote = configUtil.getInteger(
+                    section=ConfigConst.CONSTRAINED_DEVICE,
+                    key=ConfigConst.POLL_CYCLES_KEY,
+                    defaultVal=ConfigConst.DEFAULT_POLL_CYCLES
+                )
