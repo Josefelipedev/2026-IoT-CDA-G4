@@ -16,7 +16,7 @@ import traceback
 
 from time import sleep
 
-from programmingtheiot.cda.system import SystemPerformanceManager
+from programmingtheiot.cda.system.SystemPerformanceManager import SystemPerformanceManager
 import programmingtheiot.common.ConfigConst as ConfigConst
 
 from programmingtheiot.common.ConfigUtil import ConfigUtil
