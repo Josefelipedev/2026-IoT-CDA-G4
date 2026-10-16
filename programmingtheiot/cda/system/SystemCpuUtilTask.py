@@ -14,6 +14,7 @@ import logging
 import psutil
 
 from programmingtheiot.cda.system.BaseSystemUtilTask import BaseSystemUtilTask
+from programmingtheiot.common import ConfigConst
 
 class SystemCpuUtilTask(BaseSystemUtilTask):
 	"""
