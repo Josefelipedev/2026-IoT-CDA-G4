@@ -40,7 +40,7 @@ class ConstrainedDeviceApp():
 		# TODO: implementation here
 		self.dataMgr = DeviceDataManager()
 		
-		#self.isStarted = False
+		self.isStarted = False
 
 	def isAppStarted(self) -> bool:
 		"""
@@ -56,6 +56,7 @@ class ConstrainedDeviceApp():
 		
 		# TODO: implementation here
 		self.dataMgr.startManager()
+		self.isStarted = True
 		
 		logging.info("CDA started.")
 
@@ -67,6 +68,7 @@ class ConstrainedDeviceApp():
 		logging.info("CDA stopping...")
 		# TODO: implementation here
 		self.dataMgr.stopManager()
+		self.isStarted = False
 		logging.info("CDA stopped with exit code %s.", str(code))
 		
 def main():
