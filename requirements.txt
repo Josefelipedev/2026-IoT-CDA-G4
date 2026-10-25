@@ -7,6 +7,8 @@ numpy
 matplotlib
 sense-emu
 pisense
+# pisense still imports pkg_resources (removed in setuptools 81)
+setuptools<81
 
 # Imports for Chapter 06 and later
 paho-mqtt<2.0.0
