@@ -16,6 +16,7 @@ import traceback
 
 from time import sleep
 
+from programmingtheiot.cda.system.SystemPerformanceManager import SystemPerformanceManager
 import programmingtheiot.common.ConfigConst as ConfigConst
 
 from programmingtheiot.common.ConfigUtil import ConfigUtil
@@ -37,8 +38,9 @@ class ConstrainedDeviceApp():
 		logging.info("Initializing CDA...")
 		
 		# TODO: implementation here
+		self.sysPerfMgr = SystemPerformanceManager()
 		
-		self.isStarted = False
+		#self.isStarted = False
 
 	def isAppStarted(self) -> bool:
 		"""
@@ -53,6 +55,7 @@ class ConstrainedDeviceApp():
 		logging.info("Starting CDA...")
 		
 		# TODO: implementation here
+		self.sysPerfMgr.startManager()
 		
 		logging.info("CDA started.")
 
@@ -62,14 +65,14 @@ class ConstrainedDeviceApp():
 		
 		"""
 		logging.info("CDA stopping...")
-		
 		# TODO: implementation here
-		
+		self.sysPerfMgr.stopManager()
 		logging.info("CDA stopped with exit code %s.", str(code))
 		
 def main():
 	"""
 	Main function definition for running client as application.
+	
 	
 	Current implementation runs for 65 seconds then exits.
 	"""
