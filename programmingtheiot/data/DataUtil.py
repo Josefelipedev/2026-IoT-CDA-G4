@@ -10,6 +10,10 @@
 # Programming the Internet of Things project.
 # 
 
+import json
+import logging
+
+from decimal import Decimal
 from json import JSONEncoder
 
 from programmingtheiot.data.ActuatorData import ActuatorData
@@ -17,32 +21,92 @@ from programmingtheiot.data.SensorData import SensorData
 from programmingtheiot.data.SystemPerformanceData import SystemPerformanceData
 
 class DataUtil():
-	"""
-	Shell representation of class for student implementation.
-	
-	"""
 
 	def __init__(self, encodeToUtf8 = False):
-		pass
-	
-	def actuatorDataToJson(self, data: ActuatorData = None):
-		pass
-	
-	def sensorDataToJson(self, data: SensorData = None):
-		pass
+		self.encodeToUtf8 = encodeToUtf8
 
-	def systemPerformanceDataToJson(self, data: SystemPerformanceData = None):
-		pass
-	
-	def jsonToActuatorData(self, jsonData: str = None):
-		pass
-	
-	def jsonToSensorData(self, jsonData: str = None):
-		pass
-	
-	def jsonToSystemPerformanceData(self, jsonData: str = None):
-		pass
-	
+		logging.info("Created DataUtil instance.")
+
+	def actuatorDataToJson(self, data: ActuatorData = None, useDecForFloat: bool = False):
+		if not data:
+			logging.debug("ActuatorData is null. Returning empty string.")
+			return ""
+
+		return self._generateJsonData(obj = data, useDecForFloat = useDecForFloat)
+
+	def sensorDataToJson(self, data: SensorData = None, useDecForFloat: bool = False):
+		if not data:
+			logging.debug("SensorData is null. Returning empty string.")
+			return ""
+
+		return self._generateJsonData(obj = data, useDecForFloat = useDecForFloat)
+
+	def systemPerformanceDataToJson(self, data: SystemPerformanceData = None, useDecForFloat: bool = False):
+		if not data:
+			logging.debug("SystemPerformanceData is null. Returning empty string.")
+			return ""
+
+		return self._generateJsonData(obj = data, useDecForFloat = useDecForFloat)
+
+	def jsonToActuatorData(self, jsonData: str = None, useDecForFloat: bool = False):
+		if not jsonData:
+			logging.warning("JSON data is empty or null. Returning null.")
+			return None
+
+		jsonStruct = self._formatDataAndLoadDictionary(jsonData, useDecForFloat = useDecForFloat)
+		ad = ActuatorData()
+		self._updateIotData(jsonStruct, ad)
+
+		return ad
+
+	def jsonToSensorData(self, jsonData: str = None, useDecForFloat: bool = False):
+		if not jsonData:
+			logging.warning("JSON data is empty or null. Returning null.")
+			return None
+
+		jsonStruct = self._formatDataAndLoadDictionary(jsonData, useDecForFloat = useDecForFloat)
+		sd = SensorData()
+		self._updateIotData(jsonStruct, sd)
+
+		return sd
+
+	def jsonToSystemPerformanceData(self, jsonData: str = None, useDecForFloat: bool = False):
+		if not jsonData:
+			logging.warning("JSON data is empty or null. Returning null.")
+			return None
+
+		jsonStruct = self._formatDataAndLoadDictionary(jsonData, useDecForFloat = useDecForFloat)
+		spd = SystemPerformanceData()
+		self._updateIotData(jsonStruct, spd)
+
+		return spd
+
+	def _formatDataAndLoadDictionary(self, jsonData, useDecForFloat: bool = False) -> dict:
+		if isinstance(jsonData, (bytes, bytearray)):
+			jsonData = jsonData.decode('utf-8')
+
+		if useDecForFloat:
+			return json.loads(jsonData, parse_float = Decimal)
+
+		return json.loads(jsonData)
+
+	def _generateJsonData(self, obj, useDecForFloat: bool = False):
+		jsonData = json.dumps(obj, cls = JsonDataEncoder, indent = 4)
+
+		if self.encodeToUtf8:
+			return jsonData.encode('utf-8')
+
+		return jsonData
+
+	def _updateIotData(self, jsonStruct, obj):
+		varStruct = vars(obj)
+
+		for key in jsonStruct:
+			if key in varStruct:
+				setattr(obj, key, jsonStruct[key])
+			else:
+				logging.warning("JSON data contains key not mappable to object: %s", key)
+
 class JsonDataEncoder(JSONEncoder):
 	"""
 	Convenience class to facilitate JSON encoding of an object that
