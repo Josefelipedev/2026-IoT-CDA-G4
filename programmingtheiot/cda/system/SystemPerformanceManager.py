@@ -72,6 +72,14 @@ class SystemPerformanceManager(object):
             str(memUtilPct)
         )
 
+        sysPerfData = SystemPerformanceData()
+        sysPerfData.setLocationID(self.locationID)
+        sysPerfData.setCpuUtilization(cpuUtilPct)
+        sysPerfData.setMemoryUtilization(memUtilPct)
+
+        if self.dataMsgListener:
+            self.dataMsgListener.handleSystemPerformanceMessage(data = sysPerfData)
+
     def setDataMessageListener(self, listener: IDataMessageListener) -> bool:
         if listener is not None and isinstance(listener, IDataMessageListener):
             self.dataMsgListener = listener
