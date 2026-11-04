@@ -39,14 +39,69 @@ class MqttClientConnector(IPubSubClient):
 		the same clientID continuously attempts to re-connect, causing the broker to
 		disconnect the previous instance.
 		"""
-		pass
+		super().__init__()
+
+		self.config = ConfigUtil()
+		self.dataMsgListener = None
+		self.mqttClient = None
+
+		self.host = \
+			self.config.getProperty( \
+				ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.HOST_KEY, ConfigConst.DEFAULT_HOST)
+
+		self.port = \
+			self.config.getInteger( \
+				ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.PORT_KEY, ConfigConst.DEFAULT_MQTT_PORT)
+
+		self.keepAlive = \
+			self.config.getInteger( \
+				ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.KEEP_ALIVE_KEY, ConfigConst.DEFAULT_KEEP_ALIVE)
+
+		self.defaultQos = \
+			self.config.getInteger( \
+				ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.DEFAULT_QOS_KEY, ConfigConst.DEFAULT_QOS)
+
+		if not clientID:
+			clientID = \
+				self.config.getProperty( \
+					ConfigConst.CONSTRAINED_DEVICE, ConfigConst.DEVICE_LOCATION_ID_KEY)
+
+		self.clientID = clientID
+
+		logging.info('\tMQTT Client ID:   ' + str(self.clientID))
+		logging.info('\tMQTT Broker Host: ' + self.host)
+		logging.info('\tMQTT Broker Port: ' + str(self.port))
+		logging.info('\tMQTT Keep Alive:  ' + str(self.keepAlive))
 
 	def connectClient(self) -> bool:
-		pass
-		
+		if not self.mqttClient:
+			self.mqttClient = mqttClient.Client(client_id = self.clientID, clean_session = True)
+
+		if not self.mqttClient.is_connected():
+			logging.info('MQTT client connecting to broker at host: ' + self.host)
+
+			self.mqttClient.connect(self.host, self.port, self.keepAlive)
+			self.mqttClient.loop_start()
+
+			return True
+		else:
+			logging.warning('MQTT client is already connected. Ignoring connect request.')
+
+			return False
+
 	def disconnectClient(self) -> bool:
-		pass
-		
+		if self.mqttClient and self.mqttClient.is_connected():
+			logging.info('Disconnecting MQTT client from broker: ' + self.host)
+
+			self.mqttClient.loop_stop()
+			self.mqttClient.disconnect()
+
+			return True
+		else:
+			logging.warning('MQTT client already disconnected. Ignoring.')
+
+			return False
+
 	def onConnect(self, client, userdata, flags, rc):
 		pass
 		
@@ -87,4 +142,9 @@ class MqttClientConnector(IPubSubClient):
 		pass
 
 	def setDataMessageListener(self, listener: IDataMessageListener = None) -> bool:
-		pass
+		if listener:
+			self.dataMsgListener = listener
+
+			return True
+
+		return False
