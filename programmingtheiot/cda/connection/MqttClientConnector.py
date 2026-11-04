@@ -77,6 +77,12 @@ class MqttClientConnector(IPubSubClient):
 		if not self.mqttClient:
 			self.mqttClient = mqttClient.Client(client_id = self.clientID, clean_session = True)
 
+			self.mqttClient.on_connect = self.onConnect
+			self.mqttClient.on_disconnect = self.onDisconnect
+			self.mqttClient.on_message = self.onMessage
+			self.mqttClient.on_publish = self.onPublish
+			self.mqttClient.on_subscribe = self.onSubscribe
+
 		if not self.mqttClient.is_connected():
 			logging.info('MQTT client connecting to broker at host: ' + self.host)
 
@@ -103,19 +109,24 @@ class MqttClientConnector(IPubSubClient):
 			return False
 
 	def onConnect(self, client, userdata, flags, rc):
-		pass
-		
+		logging.info('[Callback] Connected to MQTT broker. Result code: ' + str(rc))
+
 	def onDisconnect(self, client, userdata, rc):
-		pass
-		
+		logging.info('[Callback] Disconnected from MQTT broker. Result code: ' + str(rc))
+
 	def onMessage(self, client, userdata, msg):
-		pass
-			
+		payload = msg.payload
+
+		if payload:
+			logging.info('[Callback] MQTT message received on topic ' + msg.topic + ' with payload: ' + str(payload.decode('utf-8')))
+		else:
+			logging.info('[Callback] MQTT message received on topic ' + msg.topic + ' with no payload.')
+
 	def onPublish(self, client, userdata, mid):
-		pass
-	
+		logging.info('[Callback] Published MQTT message. ID: ' + str(mid))
+
 	def onSubscribe(self, client, userdata, mid, granted_qos):
-		pass
+		logging.info('[Callback] Subscribed MQTT topic. ID: ' + str(mid) + ', granted QoS: ' + str(granted_qos))
 	
 	def onActuatorCommandMessage(self, client, userdata, msg):
 		"""
