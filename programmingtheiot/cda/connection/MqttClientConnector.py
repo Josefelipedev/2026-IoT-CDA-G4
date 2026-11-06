@@ -61,21 +61,26 @@ class MqttClientConnector(IPubSubClient):
 			self.config.getInteger( \
 				ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.DEFAULT_QOS_KEY, ConfigConst.DEFAULT_QOS)
 
-		if not clientID:
-			clientID = \
-				self.config.getProperty( \
-					ConfigConst.CONSTRAINED_DEVICE, ConfigConst.DEVICE_LOCATION_ID_KEY)
-
+		# The client ID is optional: without one, the broker assigns a unique ID, so several
+		# clients (e.g. the CDA and a test) can run at once. A caller that needs a stable
+		# identity, such as DeviceDataManager, passes one, and it must be unique: the broker
+		# drops the older of two clients with the same ID.
 		self.clientID = clientID
 
-		logging.info('\tMQTT Client ID:   ' + str(self.clientID))
+		logging.info('\tMQTT Client ID:   ' + (self.clientID if self.clientID else '(assigned by broker)'))
 		logging.info('\tMQTT Broker Host: ' + self.host)
 		logging.info('\tMQTT Broker Port: ' + str(self.port))
 		logging.info('\tMQTT Keep Alive:  ' + str(self.keepAlive))
+		
 
 	def connectClient(self) -> bool:
 		if not self.mqttClient:
-			self.mqttClient = mqttClient.Client(client_id = self.clientID, clean_session = True)
+			# a persistent session (clean_session = False) only makes sense with a stable
+			# client ID; without one, MQTT 3.1.1 requires a clean session
+			self.mqttClient = mqttClient.Client(
+				callback_api_version = mqttClient.CallbackAPIVersion.VERSION2,
+				client_id = self.clientID if self.clientID else '',
+				clean_session = not self.clientID)
 
 			self.mqttClient.on_connect = self.onConnect
 			self.mqttClient.on_disconnect = self.onDisconnect
@@ -86,7 +91,14 @@ class MqttClientConnector(IPubSubClient):
 		if not self.mqttClient.is_connected():
 			logging.info('MQTT client connecting to broker at host: ' + self.host)
 
-			self.mqttClient.connect(self.host, self.port, self.keepAlive)
+			# handle connect; a broker that is down or unreachable raises an OSError
+			try:
+				self.mqttClient.connect(self.host, self.port, self.keepAlive)
+			except OSError as e:
+				logging.error('MQTT client failed to connect to broker at host: %s. %s', self.host, e)
+
+				return False
+
 			self.mqttClient.loop_start()
 
 			return True
@@ -96,37 +108,53 @@ class MqttClientConnector(IPubSubClient):
 			return False
 
 	def disconnectClient(self) -> bool:
-		if self.mqttClient and self.mqttClient.is_connected():
-			logging.info('Disconnecting MQTT client from broker: ' + self.host)
+		if not self.mqttClient:
+			logging.warning('MQTT client not yet initialized. Ignoring.')
 
-			self.mqttClient.loop_stop()
-			self.mqttClient.disconnect()
+			return False
 
-			return True
-		else:
+		# don't gate on is_connected(), which stays False until the broker's
+		# CONNACK arrives; disconnect() still sends DISCONNECT on an open socket,
+		# and returns an error only when there is no connection to close
+		#
+		# disconnect first so the DISCONNECT packet is sent, then stop the loop
+		rc = self.mqttClient.disconnect()
+		self.mqttClient.loop_stop()
+
+		if rc != mqttClient.MQTT_ERR_SUCCESS:
 			logging.warning('MQTT client already disconnected. Ignoring.')
 
 			return False
 
-	def onConnect(self, client, userdata, flags, rc):
-		logging.info('[Callback] Connected to MQTT broker. Result code: ' + str(rc))
+		logging.info('Disconnected MQTT client from broker: ' + self.host)
 
-	def onDisconnect(self, client, userdata, rc):
-		logging.info('[Callback] Disconnected from MQTT broker. Result code: ' + str(rc))
+		return True
+
+
+
+
+	def onConnect(self, client, userdata, flags, reason_code, properties):
+		logging.info('[Callback] Connected to MQTT broker. Result code: ' + str(reason_code) + ', user data: ' + str(userdata) + ', client: ' + str(client))
+
+	def onDisconnect(self, client, userdata, flags, reason_code, properties):
+		if reason_code.is_failure:
+			logging.warning('MQTT client disconnected unexpectedly from broker. Reason: %s', reason_code)
+		else:
+			logging.info('MQTT client disconnected from broker: ' + str(client))
 
 	def onMessage(self, client, userdata, msg):
-		payload = msg.payload
+		payload = msg.payload.decode('utf-8') if msg.payload else None
 
 		if payload:
-			logging.info('[Callback] MQTT message received on topic ' + msg.topic + ' with payload: ' + str(payload.decode('utf-8')))
+			logging.info('MQTT message received with payload: ' + payload)
 		else:
-			logging.info('[Callback] MQTT message received on topic ' + msg.topic + ' with no payload.')
+			logging.info('MQTT message received with no payload: ' + str(msg))
 
-	def onPublish(self, client, userdata, mid):
-		logging.info('[Callback] Published MQTT message. ID: ' + str(mid))
+	def onPublish(self, client, userdata, mid, reason_code, properties):
+		logging.info('[Callback] Published MQTT message. ID: ' + str(mid) + ', user data: ' + str(userdata) + ', client: ' + str(client))
 
-	def onSubscribe(self, client, userdata, mid, granted_qos):
-		logging.info('[Callback] Subscribed MQTT topic. ID: ' + str(mid) + ', granted QoS: ' + str(granted_qos))
+	def onSubscribe(self, client, userdata, mid, reason_code_list, properties):
+		logging.info('[Callback] Subscribed MQTT topic. ID: ' + str(mid) + ', granted QoS: ' + str(reason_code_list) + ', user data: ' + str(userdata) + ', client: ' + str(client))
 	
 	def onActuatorCommandMessage(self, client, userdata, msg):
 		"""
@@ -143,14 +171,86 @@ class MqttClientConnector(IPubSubClient):
 		"""
 		pass
 	
-	def publishMessage(self, resource: ResourceNameEnum = None, msg: str = None, qos: int = ConfigConst.DEFAULT_QOS):
-		pass
+	def publishMessage(self, resource: ResourceNameEnum = None, msg: str = None, qos: int = ConfigConst.DEFAULT_QOS) -> bool:
+		# check validity of resource (topic)
+		if not resource:
+			logging.warning('No topic specified. Cannot publish message.')
+			return False
+
+		# check validity of message
+		if not msg:
+			logging.warning('No message specified. Cannot publish message to topic: ' + resource.value)
+			return False
+
+		# check validity of QoS - set to default if necessary
+		if qos < 0 or qos > 2:
+			qos = ConfigConst.DEFAULT_QOS
+
+		if not self.mqttClient:
+			logging.warning('MQTT client not yet initialized. Cannot publish message to topic: ' + resource.value)
+			return False
+
+		# publish message, and wait (with a timeout) for publish to complete before returning
+		msgInfo = self.mqttClient.publish(topic = resource.value, payload = msg, qos = qos)
+
+		if msgInfo.rc != mqttClient.MQTT_ERR_SUCCESS:
+			logging.warning('Failed to publish message to topic: %s. %s', resource.value, mqttClient.error_string(msgInfo.rc))
+			return False
+
+		try:
+			msgInfo.wait_for_publish(timeout = ConfigConst.DEFAULT_TIMEOUT)
+		except (RuntimeError, ValueError) as e:
+			logging.warning('Failed to publish message to topic: %s. %s', resource.value, e)
+			return False
+
+		if not msgInfo.is_published():
+			logging.warning('Timed out waiting for publish to complete on topic: ' + resource.value)
+			return False
+
+		return True
 	
-	def subscribeToTopic(self, resource: ResourceNameEnum = None, callback = None, qos: int = ConfigConst.DEFAULT_QOS):
-		pass
-	
-	def unsubscribeFromTopic(self, resource: ResourceNameEnum = None):
-		pass
+	def subscribeToTopic(self, resource: ResourceNameEnum = None, callback = None, qos: int = ConfigConst.DEFAULT_QOS) -> bool:
+		# check validity of resource (topic)
+		if not resource:
+			logging.warning('No topic specified. Cannot subscribe.')
+			return False
+
+		# check validity of QoS - set to default if necessary
+		if qos < 0 or qos > 2:
+			qos = ConfigConst.DEFAULT_QOS
+
+		if not self.mqttClient:
+			logging.warning('MQTT client not yet initialized. Cannot subscribe to topic: ' + resource.value)
+			return False
+
+		# subscribe to topic
+		logging.info('Subscribing to topic %s', resource.value)
+		rc, mid = self.mqttClient.subscribe(resource.value, qos)
+
+		if rc != mqttClient.MQTT_ERR_SUCCESS:
+			logging.warning('Failed to subscribe to topic: %s. %s', resource.value, mqttClient.error_string(rc))
+			return False
+
+		return True
+		
+	def unsubscribeFromTopic(self, resource: ResourceNameEnum = None) -> bool:
+		# check validity of resource (topic)
+		if not resource:
+			logging.warning('No topic specified. Cannot unsubscribe.')
+			return False
+
+		if not self.mqttClient:
+			logging.warning('MQTT client not yet initialized. Cannot unsubscribe from topic: ' + resource.value)
+			return False
+
+		logging.info('Unsubscribing from topic %s', resource.value)
+		rc, mid = self.mqttClient.unsubscribe(resource.value)
+
+		if rc != mqttClient.MQTT_ERR_SUCCESS:
+			logging.warning('Failed to unsubscribe from topic: %s. %s', resource.value, mqttClient.error_string(rc))
+			return False
+
+		return True
 
 	def setDataMessageListener(self, listener: IDataMessageListener = None) -> bool:
 		if listener:

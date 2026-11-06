@@ -11,7 +11,7 @@ pisense
 setuptools<81
 
 # Imports for Chapter 06 and later
-paho-mqtt<2.0.0
+paho-mqtt>=2.0.0,<3.0.0
 
 # Imports for Chapter 09 and later
 CoAPthon3
