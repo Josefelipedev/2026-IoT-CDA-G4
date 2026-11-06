@@ -90,6 +90,22 @@ class DeviceDataManager(IDataMessageListener):
 			self.configUtil.getFloat( \
 				ConfigConst.CONSTRAINED_DEVICE, ConfigConst.TRIGGER_HVAC_TEMP_CEILING_KEY)
 		
+
+
+		self.enableMqttClient = \
+			self.configUtil.getBoolean( \
+				section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.ENABLE_MQTT_CLIENT_KEY)
+
+		if self.enableMqttClient:
+			# the CDA's own client uses its location ID as a stable, unique MQTT client ID
+			mqttClientID = \
+				self.configUtil.getProperty( \
+					ConfigConst.CONSTRAINED_DEVICE, ConfigConst.DEVICE_LOCATION_ID_KEY)
+
+			self.mqttClient = MqttClientConnector(clientID = mqttClientID)
+			self.mqttClient.setDataMessageListener(self)
+			logging.info("MQTT client enabled")
+		
 	def getLatestActuatorDataResponseFromCache(self, name: str = None) -> ActuatorData:
 		"""
 		Retrieves the named actuator data (response) item from the internal data cache.
@@ -214,6 +230,14 @@ class DeviceDataManager(IDataMessageListener):
 			
 	def startManager(self):
 		logging.info("Starting DeviceDataManager...")
+
+		# connect first, so the client is ready before any data starts flowing
+		if self.mqttClient:
+			if self.mqttClient.connectClient():
+				self.mqttClient.subscribeToTopic( \
+					resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, qos = 1)
+			else:
+				logging.error("MQTT client did not connect. Not subscribing to actuator commands.")
 		
 		if self.sysPerfMgr:
 			self.sysPerfMgr.startManager()
@@ -232,6 +256,12 @@ class DeviceDataManager(IDataMessageListener):
 		if self.sensorAdapterMgr:
 			self.sensorAdapterMgr.stopManager()
 		
+		# unsubscribe while the connection is still open, then disconnect
+		if self.mqttClient:
+			self.mqttClient.unsubscribeFromTopic( \
+				resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE)
+			self.mqttClient.disconnectClient()
+
 		logging.info("Stopped DeviceDataManager.")
 		
 	def _handleIncomingDataAnalysis(self, msg: str):
