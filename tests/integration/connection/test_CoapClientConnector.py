@@ -8,6 +8,7 @@
 # 
 
 import logging
+import os
 import unittest
 
 from time import sleep
@@ -23,6 +24,7 @@ from programmingtheiot.cda.connection.CoapClientConnector import CoapClientConne
 from programmingtheiot.data.DataUtil import DataUtil
 from programmingtheiot.data.SensorData import SensorData
 
+@unittest.skipUnless(os.environ.get("IOT_GDA_INTEGRATION") == "1", "Start the Lab 8 GDA and set IOT_GDA_INTEGRATION=1")
 class CoapClientConnectorTest(unittest.TestCase):
 	"""
 	This test case class contains very basic integration tests for
@@ -46,11 +48,11 @@ class CoapClientConnectorTest(unittest.TestCase):
 		
 		self.pollRate = ConfigUtil().getInteger(ConfigConst.CONSTRAINED_DEVICE, ConfigConst.POLL_CYCLES_KEY, ConfigConst.DEFAULT_POLL_CYCLES)
 		
-		self.coapClient = CoapClientConnector()
+		self.coapClient = CoapClientConnector(dataMsgListener = self.dataMsgListener)
 		
 	@classmethod
 	def tearDownClass(self):
-		pass
+		self.coapClient.close()
 	
 	def setUp(self):
 		pass
@@ -58,106 +60,99 @@ class CoapClientConnectorTest(unittest.TestCase):
 	def tearDown(self):
 		pass
 
-	@unittest.skip("Ignore for now.")
 	def testConnectAndDiscover(self):
 		"""
-		Comment the annotation to test Connect and Discover
+		Verify Connect and Discover
 		"""
-		self.coapClient.sendDiscoveryRequest(timeout = 5)
+		self.assertTrue(self.coapClient.sendDiscoveryRequest(timeout = 5))
 		
-		sleep(5)
+		self.assertIn("/" + ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE.value, self.coapClient.discoveredResources)
 
-	@unittest.skip("Ignore for now.")
 	def testGetActuatorCommandCon(self):
 		"""
-		Comment the annotation to test CON GET
+		Verify CON GET
 		"""
-		self.coapClient.sendGetRequest( \
-			resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, enableCON = True, timeout = 5)
+		self.assertTrue(self.coapClient.sendGetRequest( \
+			resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, enableCON = True, timeout = 5))
 		
-	@unittest.skip("Ignore for now.")
 	def testGetActuatorCommandNon(self):
 		"""
-		Comment the annotation to test CON GET
+		Verify CON GET
 		"""
-		self.coapClient.sendGetRequest( \
-			resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, enableCON = False, timeout = 5)
+		self.assertTrue(self.coapClient.sendGetRequest( \
+			resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, enableCON = False, timeout = 5))
 		
-	@unittest.skip("Ignore for now.")
 	def testDeleteSensorMessageCon(self):
 		"""
-		Comment the annotation to test CON DELETE
+		Verify CON DELETE
 		"""
-		self.coapClient.sendDeleteRequest( \
-			resource = ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, enableCON = True, timeout = 5)
+		self.assertFalse(self.coapClient.sendDeleteRequest( \
+			resource = ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, enableCON = True, timeout = 5))
+		self.assertEqual(str(self.coapClient.lastResponse.code), "4.05 Method Not Allowed")
 	
-	@unittest.skip("Ignore for now.")
 	def testDeleteSensorMessageNon(self):
 		"""
-		Comment the annotation to test NON DELETE
+		Verify NON DELETE
 		"""
-		self.coapClient.sendDeleteRequest( \
-			resource = ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, enableCON = False, timeout = 5)
+		self.assertFalse(self.coapClient.sendDeleteRequest( \
+			resource = ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, enableCON = False, timeout = 5))
+		self.assertEqual(str(self.coapClient.lastResponse.code), "4.05 Method Not Allowed")
 
-	@unittest.skip("Ignore for now.")
 	def testPostSensorMessageCon(self):
 		"""
-		Comment the annotation to test CON POST
+		Verify CON POST
 		"""
 		data = SensorData()
 		jsonData = DataUtil().sensorDataToJson(data = data)
 		
-		self.coapClient.sendPostRequest( \
-			resource = ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, enableCON = True, payload = jsonData, timeout = 5)
+		self.assertFalse(self.coapClient.sendPostRequest( \
+			resource = ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, enableCON = True, payload = jsonData, timeout = 5))
+		self.assertEqual(str(self.coapClient.lastResponse.code), "4.05 Method Not Allowed")
 	
-	@unittest.skip("Ignore for now.")
 	def testPostSensorMessageNon(self):
 		"""
-		Comment the annotation to test NON POST
+		Verify NON POST
 		"""
 		data = SensorData()
 		jsonData = DataUtil().sensorDataToJson(data = data)
 		
-		self.coapClient.sendPostRequest( \
-			resource = ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, enableCON = False, payload = jsonData, timeout = 5)
+		self.assertFalse(self.coapClient.sendPostRequest( \
+			resource = ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, enableCON = False, payload = jsonData, timeout = 5))
+		self.assertEqual(str(self.coapClient.lastResponse.code), "4.05 Method Not Allowed")
 	
-	@unittest.skip("Ignore for now.")
 	def testPutSensorMessageCon(self):
 		"""
-		Comment the annotation to test CON PUT
+		Verify CON PUT
 		"""
 		data = SensorData()
 		jsonData = DataUtil().sensorDataToJson(data = data)
 		
-		self.coapClient.sendPutRequest( \
-			resource = ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, enableCON = True, payload = jsonData, timeout = 5)
+		self.assertTrue(self.coapClient.sendPutRequest( \
+			resource = ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, enableCON = True, payload = jsonData, timeout = 5))
 	
-	@unittest.skip("Ignore for now.")
 	def testPutSensorMessageNon(self):
 		"""
-		Comment the annotation to test NON PUT
+		Verify NON PUT
 		"""
 		data = SensorData()
 		jsonData = DataUtil().sensorDataToJson(data = data)
 		
-		self.coapClient.sendPutRequest( \
-			resource = ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, enableCON = False, payload = jsonData, timeout = 5)
+		self.assertTrue(self.coapClient.sendPutRequest( \
+			resource = ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, enableCON = False, payload = jsonData, timeout = 5))
 
-	@unittest.skip("Ignore for now.")
 	def testActuatorCommandObserve(self):
 		"""
-		Comment the annotation to test Observe
+		Verify Observe
 		"""
 		self._startObserver()
-		sleep(30)
+		sleep(0.2)
 		self._stopObserver()
 		
 	def _startObserver(self):
-		self.coapClient.startObserver(resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE)
+		self.assertTrue(self.coapClient.startObserver(resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE))
 
 	def _stopObserver(self):
-		self.coapClient.stopObserver(resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE)
+		self.assertTrue(self.coapClient.stopObserver(resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE))
 
 if __name__ == "__main__":
 	unittest.main()
-	

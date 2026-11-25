@@ -1,2 +1,5 @@
-# piot-python-components-template
-Template repository for piot-python-components
+# Constrained Device Application — Group 4
+
+Python CDA for *Programming the Internet of Things*.
+
+[Lab 09 — CoAP client: requirements, design, execution and verification](docs/LAB09.md)

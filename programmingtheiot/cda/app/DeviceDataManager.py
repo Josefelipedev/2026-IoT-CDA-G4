@@ -106,6 +106,12 @@ class DeviceDataManager(IDataMessageListener):
 			self.mqttClient.setDataMessageListener(self)
 			logging.info("MQTT client enabled")
 		
+		self.enableCoapClient = self.configUtil.getBoolean(
+			section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.ENABLE_COAP_CLIENT_KEY)
+		if self.enableCoapClient:
+			self.coapClient = CoapClientConnector(dataMsgListener = self)
+			logging.info("CoAP client enabled")
+
 	def getLatestActuatorDataResponseFromCache(self, name: str = None) -> ActuatorData:
 		"""
 		Retrieves the named actuator data (response) item from the internal data cache.
@@ -201,6 +207,8 @@ class DeviceDataManager(IDataMessageListener):
 		if data:
 			logging.debug("Incoming sensor data received (from sensor manager): " + str(data))
 			self._handleSensorDataAnalysis(data = data)
+			self._handleUpstreamTransmission(
+				ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, DataUtil().sensorDataToJson(data))
 			return True
 		else:
 			logging.warning("Incoming sensor data is invalid (null). Ignoring.")
@@ -217,6 +225,8 @@ class DeviceDataManager(IDataMessageListener):
 		"""
 		if data:
 			logging.debug("Incoming system performance message received (from sys perf manager): " + str(data))
+			self._handleUpstreamTransmission(
+				ResourceNameEnum.CDA_SYSTEM_PERF_MSG_RESOURCE, DataUtil().systemPerformanceDataToJson(data))
 			return True
 		else:
 			logging.warning("Incoming system performance data is invalid (null). Ignoring.")
@@ -239,6 +249,12 @@ class DeviceDataManager(IDataMessageListener):
 			else:
 				logging.error("MQTT client did not connect. Not subscribing to actuator commands.")
 		
+		if self.enableCoapClient:
+			if self.coapClient is None:
+				self.coapClient = CoapClientConnector(dataMsgListener = self)
+			if not self.coapClient.startObserver(resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, ttl = 0):
+				logging.warning("CoAP actuator observation could not be started.")
+
 		if self.sysPerfMgr:
 			self.sysPerfMgr.startManager()
 		
@@ -261,6 +277,10 @@ class DeviceDataManager(IDataMessageListener):
 			self.mqttClient.unsubscribeFromTopic( \
 				resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE)
 			self.mqttClient.disconnectClient()
+
+		if self.coapClient:
+			self.coapClient.close()
+			self.coapClient = None
 
 		logging.info("Stopped DeviceDataManager.")
 		
@@ -311,3 +331,9 @@ class DeviceDataManager(IDataMessageListener):
 		2) Act on msg: If # 1 is true, send message upstream using one (or both) client connections.
 		"""
 		logging.debug("Upstream transmission for resource %s: %s", str(resourceName), str(msg))
+
+		if self.mqttClient:
+			self.mqttClient.publishMessage(resource = resourceName, msg = msg)
+		if self.coapClient:
+			if not self.coapClient.sendPutRequest(resource = resourceName, payload = msg, enableCON = True):
+				logging.warning("CoAP upstream transmission failed for %s", resourceName.value)
