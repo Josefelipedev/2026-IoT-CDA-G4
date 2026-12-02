@@ -15,4 +15,5 @@ paho-mqtt>=2.0.0,<3.0.0
 
 # Imports for Chapter 09 and later
 CoAPthon3
-aiocoap
+aiocoap>=0.4.17,<0.5
+LinkHeader
