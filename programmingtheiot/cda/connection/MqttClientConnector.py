@@ -11,6 +11,9 @@
 # 
 
 import logging
+import os
+import ssl
+
 import paho.mqtt.client as mqttClient
 
 import programmingtheiot.common.ConfigConst as ConfigConst
@@ -61,6 +64,20 @@ class MqttClientConnector(IPubSubClient):
 			self.config.getInteger( \
 				ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.DEFAULT_QOS_KEY, ConfigConst.DEFAULT_QOS)
 
+		# TLS: when enabled, connect on the secure port and validate the broker's
+		# certificate with the CA certificate in 'certFile'
+		self.enableCrypt = \
+			self.config.getBoolean( \
+				ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.ENABLE_CRYPT_KEY)
+
+		self.pemFileName = \
+			self.config.getProperty( \
+				ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.CERT_FILE_KEY)
+
+		self.securePort = \
+			self.config.getInteger( \
+				ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.SECURE_PORT_KEY, ConfigConst.DEFAULT_MQTT_SECURE_PORT)
+
 		# The client ID is optional: without one, the broker assigns a unique ID, so several
 		# clients (e.g. the CDA and a test) can run at once. A caller that needs a stable
 		# identity, such as DeviceDataManager, passes one, and it must be unique: the broker
@@ -71,6 +88,7 @@ class MqttClientConnector(IPubSubClient):
 		logging.info('\tMQTT Broker Host: ' + self.host)
 		logging.info('\tMQTT Broker Port: ' + str(self.port))
 		logging.info('\tMQTT Keep Alive:  ' + str(self.keepAlive))
+		logging.info('\tMQTT TLS Enabled: ' + str(self.enableCrypt))
 		
 
 	def connectClient(self) -> bool:
@@ -88,10 +106,15 @@ class MqttClientConnector(IPubSubClient):
 			self.mqttClient.on_publish = self.onPublish
 			self.mqttClient.on_subscribe = self.onSubscribe
 
+			# TLS is set once per client instance: paho refuses a second tls_set()
+			if self.enableCrypt:
+				self._initSecureConnection()
+
 		if not self.mqttClient.is_connected():
-			logging.info('MQTT client connecting to broker at host: ' + self.host)
+			logging.info('MQTT client connecting to broker at host: %s, port: %s', self.host, str(self.port))
 
 			# handle connect; a broker that is down or unreachable raises an OSError
+			# (ssl.SSLError, e.g. a certificate that fails validation, is an OSError too)
 			try:
 				self.mqttClient.connect(self.host, self.port, self.keepAlive)
 			except OSError as e:
@@ -106,6 +129,28 @@ class MqttClientConnector(IPubSubClient):
 			logging.warning('MQTT client is already connected. Ignoring connect request.')
 
 			return False
+
+	def _initSecureConnection(self):
+		"""
+		Enables TLS on the client with the CA certificate in 'certFile' and switches
+		to the secure port. If the certificate is missing or invalid, the client
+		falls back to a plain (unencrypted) connection on the default port.
+		"""
+		try:
+			if not self.pemFileName or not os.path.isfile(self.pemFileName):
+				raise FileNotFoundError('CA certificate file not found: ' + str(self.pemFileName))
+
+			logging.info('MQTT client enabling TLS with CA certificate: ' + self.pemFileName)
+
+			self.mqttClient.tls_set(ca_certs = self.pemFileName, tls_version = ssl.PROTOCOL_TLS_CLIENT)
+
+			self.port = self.securePort
+
+			logging.info('MQTT client TLS enabled. Using secure port: ' + str(self.port))
+		except (OSError, ValueError, ssl.SSLError) as e:
+			self.enableCrypt = False
+
+			logging.warning('Failed to enable TLS for MQTT client. Using plain connection on port %s. %s', str(self.port), e)
 
 	def disconnectClient(self) -> bool:
 		if not self.mqttClient:
