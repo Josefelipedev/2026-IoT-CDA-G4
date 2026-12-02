@@ -147,14 +147,22 @@ class DeviceDataManager(IDataMessageListener):
 		@param data The incoming ActuatorData command message.
 		@return ActuatorData
 		"""
-		logging.info("Actuator data: " + str(data))
-		
-		if data:
-			logging.info("Processing actuator command message.")
-			return self.actuatorAdapterMgr.sendActuatorCommand(data)
-		else:
+		if not data:
 			logging.warning("Incoming actuator command is invalid (null). Ignoring.")
 			return None
+
+		# a response echoed back on the command topic must not be executed again
+		if data.isResponseFlagEnabled():
+			logging.warning("Incoming actuator data is a response, not a command. Ignoring: " + str(data))
+			return None
+
+		if not self.actuatorAdapterMgr:
+			logging.warning("Local actuation is disabled. Ignoring actuator command: " + str(data))
+			return None
+
+		logging.info("Processing actuator command message: " + str(data))
+
+		return self.actuatorAdapterMgr.sendActuatorCommand(data)
 	
 	def handleActuatorCommandResponse(self, data: ActuatorData = None) -> bool:
 		"""
