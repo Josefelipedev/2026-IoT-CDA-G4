@@ -249,13 +249,11 @@ class DeviceDataManager(IDataMessageListener):
 	def startManager(self):
 		logging.info("Starting DeviceDataManager...")
 
-		# connect first, so the client is ready before any data starts flowing
+		# connect first, so the client is ready before any data starts flowing;
+		# the client subscribes to actuator commands itself, in onConnect()
 		if self.mqttClient:
-			if self.mqttClient.connectClient():
-				self.mqttClient.subscribeToTopic( \
-					resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, qos = 1)
-			else:
-				logging.error("MQTT client did not connect. Not subscribing to actuator commands.")
+			if not self.mqttClient.connectClient():
+				logging.error("MQTT client did not connect. Actuator commands from the GDA will not be received.")
 		
 		if self.enableCoapClient:
 			if self.coapClient is None:

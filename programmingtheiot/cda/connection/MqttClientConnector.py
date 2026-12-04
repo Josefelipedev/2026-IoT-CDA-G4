@@ -22,6 +22,8 @@ from programmingtheiot.common.ConfigUtil import ConfigUtil
 from programmingtheiot.common.IDataMessageListener import IDataMessageListener
 from programmingtheiot.common.ResourceNameEnum import ResourceNameEnum
 
+from programmingtheiot.data.DataUtil import DataUtil
+
 from programmingtheiot.cda.connection.IPubSubClient import IPubSubClient
 
 class MqttClientConnector(IPubSubClient):
@@ -181,6 +183,19 @@ class MqttClientConnector(IPubSubClient):
 	def onConnect(self, client, userdata, flags, reason_code, properties):
 		logging.info('[Callback] Connected to MQTT broker. Result code: ' + str(reason_code) + ', user data: ' + str(userdata) + ', client: ' + str(client))
 
+		if reason_code.is_failure:
+			logging.warning('MQTT broker refused the connection. Not subscribing to actuator commands.')
+			return
+
+		# subscribe here (not after connectClient() returns): the CONNACK has arrived,
+		# and a reconnect after a dropped connection subscribes again automatically
+		actuatorCmdTopic = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE.value
+
+		self.mqttClient.message_callback_add(sub = actuatorCmdTopic, callback = self.onActuatorCommandMessage)
+		self.mqttClient.subscribe(topic = actuatorCmdTopic, qos = self.defaultQos)
+
+		logging.info('Subscribed to actuator command topic: %s (QoS %s)', actuatorCmdTopic, str(self.defaultQos))
+
 	def onDisconnect(self, client, userdata, flags, reason_code, properties):
 		if reason_code.is_failure:
 			logging.warning('MQTT client disconnected unexpectedly from broker. Reason: %s', reason_code)
@@ -203,18 +218,31 @@ class MqttClientConnector(IPubSubClient):
 	
 	def onActuatorCommandMessage(self, client, userdata, msg):
 		"""
-		This callback is defined as a convenience, but does not
-		need to be used and can be ignored.
-		
-		It's simply an example for how you can create your own
-		custom callback for incoming messages from a specific
-		topic subscription (such as for actuator commands).
+		Callback for messages on the actuator command topic: converts the JSON
+		payload to ActuatorData and passes it to the data message listener.
 		
 		@param client The client reference context.
 		@param userdata The user reference context.
 		@param msg The message context, including the embedded payload.
 		"""
-		pass
+		logging.info('[Callback] Actuator command message received on topic: ' + msg.topic)
+
+		if not msg.payload:
+			logging.warning('Actuator command message has no payload. Ignoring.')
+			return
+
+		# an exception raised here would stop the paho network loop thread
+		try:
+			jsonData = msg.payload.decode('utf-8')
+			actuatorData = DataUtil().jsonToActuatorData(jsonData)
+		except Exception as e:
+			logging.warning('Failed to convert actuator command message to ActuatorData. Ignoring. %s', e)
+			return
+
+		if self.dataMsgListener:
+			self.dataMsgListener.handleActuatorCommandMessage(actuatorData)
+		else:
+			logging.warning('No data message listener set. Dropping actuator command: ' + str(actuatorData))
 	
 	def publishMessage(self, resource: ResourceNameEnum = None, msg: str = None, qos: int = ConfigConst.DEFAULT_QOS) -> bool:
 		# check validity of resource (topic)
@@ -235,21 +263,13 @@ class MqttClientConnector(IPubSubClient):
 			logging.warning('MQTT client not yet initialized. Cannot publish message to topic: ' + resource.value)
 			return False
 
-		# publish message, and wait (with a timeout) for publish to complete before returning
+		# publish without waiting for completion: the network loop finishes the QoS
+		# handshake in the background, so publishes don't block incoming actuator
+		# commands; onPublish() logs each completed publish
 		msgInfo = self.mqttClient.publish(topic = resource.value, payload = msg, qos = qos)
 
 		if msgInfo.rc != mqttClient.MQTT_ERR_SUCCESS:
 			logging.warning('Failed to publish message to topic: %s. %s', resource.value, mqttClient.error_string(msgInfo.rc))
-			return False
-
-		try:
-			msgInfo.wait_for_publish(timeout = ConfigConst.DEFAULT_TIMEOUT)
-		except (RuntimeError, ValueError) as e:
-			logging.warning('Failed to publish message to topic: %s. %s', resource.value, e)
-			return False
-
-		if not msgInfo.is_published():
-			logging.warning('Timed out waiting for publish to complete on topic: ' + resource.value)
 			return False
 
 		return True
