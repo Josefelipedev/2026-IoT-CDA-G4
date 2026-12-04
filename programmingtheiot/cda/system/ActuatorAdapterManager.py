@@ -73,9 +73,9 @@ class ActuatorAdapterManager(object):
 				else:
 					logging.warning("No valid actuator type. Ignoring actuation for type: %s", data.getTypeID())
 				
-				# TODO: in a later lab module, the responseData instance will be
-				# passed to a callback function implemented in DeviceDataManager
-				# via IDataMessageListener
+				# pass the response to DeviceDataManager, which sends it upstream to the GDA
+				if responseData and self.dataMsgListener:
+					self.dataMsgListener.handleActuatorCommandResponse(responseData)
 				
 				return responseData
 			else:

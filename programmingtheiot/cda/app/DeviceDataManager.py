@@ -338,8 +338,13 @@ class DeviceDataManager(IDataMessageListener):
 		"""
 		logging.debug("Upstream transmission for resource %s: %s", str(resourceName), str(msg))
 
+		# MQTT is the primary upstream channel to the GDA; CoAP is used only when
+		# the MQTT client is disabled, so the GDA doesn't get every message twice
 		if self.mqttClient:
-			self.mqttClient.publishMessage(resource = resourceName, msg = msg)
-		if self.coapClient:
+			if not self.mqttClient.publishMessage(resource = resourceName, msg = msg, qos = self.mqttClient.defaultQos):
+				logging.warning("MQTT upstream transmission failed for %s", resourceName.value)
+		elif self.coapClient:
 			if not self.coapClient.sendPutRequest(resource = resourceName, payload = msg, enableCON = True):
 				logging.warning("CoAP upstream transmission failed for %s", resourceName.value)
+		else:
+			logging.debug("No upstream client enabled. Message for %s not sent.", resourceName.value)
